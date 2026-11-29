@@ -1,7 +1,8 @@
 // Строка чек-листа: галочка, название, детали, дата, редактирование.
+import { useState } from "react";
 import { LinkedText } from "./LinkedText";
 import { Check, Pencil } from "lucide-react";
-import { DateBadge } from "./Bits";
+import { DateBadge, Sheet } from "./Bits";
 import { daysUntil, relLabel } from "@/lib/dates";
 import { updateItem } from "@/lib/store";
 import type { SubjectItem } from "@/types";
@@ -15,7 +16,8 @@ export function ItemRow({
   item: SubjectItem;
   onEdit: () => void;
 }) {
-  const toggle = () => updateItem(subjectId, item.id, { done: !item.done });
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const toggle = () => { if (item.done) updateItem(subjectId, item.id, { done: false }); else setCompleteOpen(true); };
 
   const urgency = (() => {
     if (!item.date) return null;
@@ -76,6 +78,10 @@ export function ItemRow({
       >
         <Pencil size={17} />
       </button>
+      <Sheet open={completeOpen} onClose={() => setCompleteOpen(false)} title="Задача выполнена?">
+        <p className="break-words whitespace-pre-wrap">{item.title}</p>
+        <div className="flex gap-2 mt-4"><button type="button" className="chip flex-1" onClick={() => setCompleteOpen(false)}>Отмена</button><button type="button" className="btn-primary flex-1" onClick={() => {setCompleteOpen(false); updateItem(subjectId, item.id, {done:true});}}>Выполнено</button></div>
+      </Sheet>
     </div>
   );
 }
