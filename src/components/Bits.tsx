@@ -18,6 +18,7 @@ export function Sheet({
   const ref = useRef<HTMLDivElement>(null);
   // На сколько клавиатура подняла низ экрана (0 — клавиатуры нет).
   const [kbOffset, setKbOffset] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +68,7 @@ export function Sheet({
     const vv = window.visualViewport;
     if (!vv) return;
     const update = () => {
+      setViewportHeight(Math.round(vv.height));
       setKbOffset(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
     };
     update();
@@ -76,6 +78,7 @@ export function Sheet({
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
       setKbOffset(0);
+      setViewportHeight(null);
     };
   }, [open]);
 
@@ -102,7 +105,7 @@ export function Sheet({
             kbOffset > 0 ? "1.25rem" : "calc(2rem + env(safe-area-inset-bottom))",
           transform: kbOffset > 0 ? `translateY(-${kbOffset}px)` : undefined,
           maxHeight:
-            kbOffset > 0 ? `calc(100dvh - ${kbOffset}px - 8px)` : "88dvh",
+            kbOffset > 0 ? `${Math.max(120, (viewportHeight ?? window.innerHeight) - 8)}px` : "88dvh",
           transition: "transform 0.18s ease-out, max-height 0.18s ease-out",
         }}
       >

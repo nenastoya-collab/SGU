@@ -1,6 +1,6 @@
 // Лист добавления / редактирования пункта (задание, доклад, экзамен…).
 // Долгое нажатие бэкспейса подключается централизованно в Sheet (Bits.tsx).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
 import { Trash2, CalendarDays } from "lucide-react";
 import { Sheet } from "./Bits";
 import { addItem, updateItem, deleteItem, useAppData } from "@/lib/store";
@@ -35,16 +35,40 @@ export function ItemSheet({
   const [pickedSubject, setPickedSubject] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
 
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const detailsRef = useRef<HTMLTextAreaElement>(null);
+  const draftKey = `${/^\/SGU-test(?:\/|$)/i.test(location.pathname) ? "study-helper-test-draft" : "study-helper-draft"}:${editing?.id ?? subjectId ?? "quick"}`;
+  const close = () => {
+    try { localStorage.setItem(draftKey, JSON.stringify({ title, details, dateText, pickedSubject })); } catch { /* storage unavailable */ }
+    onClose();
+  };
+  const clearDraft = () => { try { localStorage.removeItem(draftKey); } catch { /* storage unavailable */ } };
+  useLayoutEffect(() => {
+    if (!open) return;
+    for (const el of [titleRef.current, detailsRef.current]) {
+      if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight + 2}px`; }
+    }
+  }, [open, title, details]);
   useEffect(() => {
     if (open) {
       setTitle(editing?.title ?? "");
       setDetails(editing?.details ?? "");
-      setDateText(editing?.date ? formatShort(editing.date) : "");
+      setDateText(editing?.date ? formatShortYear(editing.date) : "");
       setCalOpen(false);
       setPickedSubject(subjectId ?? editingSubjectId ?? null);
       setTried(false);
+      try {
+        const raw = localStorage.getItem(draftKey);
+        if (raw) {
+          const draft = JSON.parse(raw);
+          if (typeof draft.title === "string") setTitle(draft.title);
+          if (typeof draft.details === "string") setDetails(draft.details);
+          if (typeof draft.dateText === "string") setDateText(draft.dateText);
+          if (typeof draft.pickedSubject === "string") setPickedSubject(draft.pickedSubject);
+        }
+      } catch { /* ignore invalid draft */ }
     }
-  }, [open, editing, subjectId, editingSubjectId]);
+  }, [open, editing, subjectId, editingSubjectId, draftKey]);
 
   // Понимаем и «завтра», и формат вида «ср, 20 нояб.»
   const parsed = useMemo(() => {
@@ -59,8 +83,8 @@ export function ItemSheet({
 
   const titleOk = title.trim().length > 0;
   const dateBad = dateText.trim().length > 0 && parsed === null;
-  const targetSubject = editing ? editingSubjectId : pickedSubject;
-  const canSave = titleOk && !dateBad && targetSubject !== null;
+  const targetSubject = editing ? editingSubjectId : subjectId ?? pickedSubject;
+  const canSave = titleOk && !dateBad && d.subjects.some((s) => s.id === targetSubject);
 
   // Чип «к ближайшей паре»: ближайшая будущая пара этого предмета из расписания.
 // Правило как у голоса: если сегодня первая пара предмета уже началась —
@@ -68,11 +92,12 @@ export function ItemSheet({
 // Намеренно БЕЗ useMemo: считаем на каждый рендер, чтобы время было свежим
 // (лист может висеть открытым, пока пара уже началась).
 const targetSubjectName = d.subjects.find((s) => s.id === targetSubject)?.name ?? null;
-const nearestClass = (() => {
+const getNearestClass = () => {
   if (!targetSubjectName) return null;
   const n = new Date();
-  return findNextClass(d, targetSubjectName, todayISO(), 21, n.getHours() * 60 + n.getMinutes());
-})();
+  return findNextClass(d, targetSubjectName, todayISO(), 183, n.getHours() * 60 + n.getMinutes());
+};
+  const nearestClass = getNearestClass();
 
   // Дни, когда у выбранного предмета есть пары (для подсветки в календаре) — на полгода вперёд
   const subjectDays = useMemo(() => {
@@ -81,7 +106,7 @@ const nearestClass = (() => {
     const q = targetSubjectName.toLowerCase();
     for (let i = 0; i < 183; i++) {
       const iso = addDays(todayISO(), i);
-      if (classesForDate(d, iso).some((c) => c.subject.toLowerCase().includes(q) || q.includes(c.subject.toLowerCase()))) {
+      if (classesForDate(d, iso).some((c) => c.subject.toLowerCase() === q)) {
         set.add(iso);
       }
     }
@@ -98,54 +123,32 @@ const nearestClass = (() => {
     };
     if (editing && editingSubjectId) updateItem(editingSubjectId, editing.id, payload);
     else addItem(targetSubject, payload);
+    clearDraft();
     onClose();
   };
 
   const remove = () => {
+    if (!window.confirm("Удалить задачу?")) return;
+    clearDraft();
     if (editing && editingSubjectId) deleteItem(editingSubjectId, editing.id);
     onClose();
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? "Изменить пункт" : "Новый пункт"}>
+    <Sheet open={open} onClose={close} title={editing ? "Изменить задачу" : "Новая задача"}>
       <div className="flex flex-col gap-4">
-        {!editing && !subjectId && d.subjects.length > 0 && (
-          <div>
-            <span className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
-              Предмет
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {d.subjects.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className="chip"
-                  data-active={pickedSubject === s.id}
-                  onClick={() => setPickedSubject(s.id)}
-                >
-                  {s.name}
-                </button>
-              ))}
-            </div>
-            {tried && !pickedSubject && (
-              <p className="mt-1 text-sm" style={{ color: "var(--danger)" }}>
-                Выберите предмет
-              </p>
-            )}
-          </div>
-        )}
-
         <div>
           <label htmlFor="item-title" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
             Что нужно сделать
           </label>
           <textarea
             id="item-title"
-            className="field min-h-[64px] resize-y"
+            ref={titleRef}
+            className="field min-h-[112px] resize-none"
             placeholder="Доклад, тест, экзамен…"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            rows={2}
+            rows={4}
           />
           {tried && !titleOk && (
             <p className="mt-1 text-sm" style={{ color: "var(--danger)" }}>
@@ -153,6 +156,17 @@ const nearestClass = (() => {
             </p>
           )}
         </div>
+
+        {!editing && !subjectId && (
+          <div>
+            <label htmlFor="item-subject" className="block mb-1.5 font-semibold">Предмет</label>
+            <select id="item-subject" className="field w-full" value={pickedSubject ?? ""} onChange={(e) => setPickedSubject(e.target.value || null)}>
+              <option value="">Выберите предмет</option>
+              {d.subjects.filter(s => !s.archived || s.id === targetSubject).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            {tried && !targetSubject && <p style={{ color: "var(--danger)" }}>Выберите предмет</p>}
+          </div>
+        )}
 
         <div>
           <label htmlFor="item-date" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
@@ -170,8 +184,9 @@ const nearestClass = (() => {
             />
             <button
               type="button"
-              aria-label="Выбрать дату в календаре"
-              onClick={() => setCalOpen((v) => !v)}
+              aria-label="Открыть календарь"
+              aria-expanded={calOpen}
+              onClick={() => { (document.activeElement as HTMLElement | null)?.blur(); setCalOpen((v) => !v); }}
               className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl cursor-pointer transition-transform active:scale-95"
               style={{
                 background: calOpen ? "var(--accent)" : "var(--surface-2)",
@@ -184,18 +199,19 @@ const nearestClass = (() => {
           {calOpen && (
             <div className="mt-2.5">
               <DatePicker
+                initialDate={parsed ?? undefined}
                 highlight={subjectDays}
                 onPick={(iso) => {
                   // День в прошлом — подставляем текст с годом, чтобы дата осталась точной
                   // (иначе «2 нояб.» без года понимается как ближайшее будущее и уезжает на +1 год).
-                  setDateText(iso < todayISO() ? formatShortYear(iso) : formatShort(iso));
+                  setDateText(formatShortYear(iso));
                   setCalOpen(false);
                 }}
               />
             </div>
           )}
           <div className="flex flex-wrap gap-2 mt-2.5">
-            {["завтра", "послезавтра", "суббота"].map((w) => (
+            {["сегодня", "завтра", "послезавтра"].map((w) => (
               <button key={w} type="button" className="chip tnum" onClick={() => setDateText(w)}>
                 {w}
               </button>
@@ -204,14 +220,14 @@ const nearestClass = (() => {
               <button
                 type="button"
                 className="chip tnum"
-                onClick={() => setDateText(formatShort(nearestClass.date))}
+                onClick={() => { const next = getNearestClass(); if (next) setDateText(formatShortYear(next.date)); }}
               >
                 к ближайшей паре
               </button>
             )}
-            {dateText.trim() && (
+            {(
               <button type="button" className="chip" onClick={() => setDateText("")}>
-                убрать дату
+                без даты
               </button>
             )}
           </div>
@@ -228,7 +244,8 @@ const nearestClass = (() => {
           </label>
           <textarea
             id="item-details"
-            className="field min-h-[96px] resize-y"
+            ref={detailsRef}
+            className="field min-h-[96px] resize-none"
             placeholder="Например: отправить на почту преподавателю до вечера"
             value={details}
             onChange={(e) => setDetails(e.target.value)}

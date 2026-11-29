@@ -6,14 +6,14 @@
     <title>Учебный помощник</title>
     <meta name="description" content="Все предметы, задания и дедлайны — в одном месте" />
     <meta name="theme-color" content="#669aaa" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <!-- iOS: установка на экран «Домой» -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Учёба" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   </head>
   <body>
     <div id="root"></div>
@@ -50,7 +50,7 @@
 
         window.addEventListener("load", () => {
           navigator.serviceWorker
-            .register("/sw.js", { updateViaCache: "none" }) // не кэшировать сам загрузчик
+            .register("./sw.js", { updateViaCache: "none" }) // не кэшировать сам загрузчик
             .then((reg) => {
               reg.update(); // проверить обновление сразу при открытии
               // …и каждый раз, когда пользователь возвращается в приложение

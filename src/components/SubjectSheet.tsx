@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Sheet } from "./Bits";
 import { addSubject, updateSubject, deleteSubject, useAppData } from "@/lib/store";
+import { todayISO, addDays } from "@/lib/dates";
 import { rangeLabel } from "@/lib/schedule";
 import { EntryEditor, DAY_SHORT } from "@/pages/Schedule";
 import type { Subject, ScheduleEntry } from "@/types";
@@ -25,6 +26,8 @@ export function SubjectSheet({
   editing: Subject | null;
 }) {
   const d = useAppData();
+  const weekday = new Date().getDay();
+  const presetDate = addDays(todayISO(), weekday === 0 ? 1 : 0);
   const [name, setName] = useState("");
   const [teacher, setTeacher] = useState("");
   const [note, setNote] = useState("");
@@ -222,7 +225,8 @@ export function SubjectSheet({
         open={entryOpen}
         onClose={() => setEntryOpen(false)}
         editing={entryEditing}
-        presetDay={1}
+        presetDay={weekday || 1}
+        presetDate={presetDate}
         presetSubject={listName || undefined}
       />
     </>

@@ -12,6 +12,7 @@ export interface Subject {
   teacher?: string;
   note?: string; // направление / кафедра
   notes?: string; // пометки: что нужно для зачёта и т.п.
+  archived?: boolean;
   items: SubjectItem[];
 }
 
@@ -59,5 +60,6 @@ export interface AppData {
   settings: {
     parityFlip: boolean; // ручное переключение чётности, если график сдвинут
   };
+  deletedScheduleIds?: string[];
   schedVersion?: number; // версия сетки расписания — для миграции при обновлениях
 }

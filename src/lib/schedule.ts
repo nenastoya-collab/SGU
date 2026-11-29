@@ -9,12 +9,13 @@ import { PARITY_ANCHOR } from "./config";
 const ANCHOR = PARITY_ANCHOR;
 
 export function weekNumber(iso: string): number {
-  const diff = fromISO(iso).getTime() - fromISO(ANCHOR).getTime();
+  const utc = (value: string) => { const [y, m, d] = value.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  const diff = utc(iso) - utc(ANCHOR);
   return Math.floor(diff / (7 * 86400000)) + 1;
 }
 
 export function parityOf(iso: string, flip: boolean): WeekParity {
-  let p: WeekParity = weekNumber(iso) % 2 === 1 ? "numerator" : "denominator";
+  let p: WeekParity = weekNumber(iso) % 2 !== 0 ? "numerator" : "denominator";
   if (flip) p = p === "numerator" ? "denominator" : "numerator";
   return p;
 }
@@ -144,14 +145,14 @@ export function findNextClass(
   for (let i = 0; i <= withinDays; i++) {
     const iso = addDaysISO(fromISOdate, i);
     const hit = classesForDate(d, iso).find((c) => {
-      if (!(c.subject.toLowerCase().includes(q) || q.includes(c.subject.toLowerCase()))) return false;
+      if (!(c.subject.toLowerCase() === q)) return false;
       // Правило «ближайшей пары»: как только сегодня НАЧАЛАСЬ первая пара предмета,
       // все сегодняшние его пары перестают быть «ближайшими» — берём следующий день с парами.
       // (Сюда nowMinutes передают только для поиска «ближайшей/следующей» пары;
       //  «сегодняшнюю» ищут без него — тогда сегодняшние пары доступны весь день.)
       if (i === 0 && nowMinutes !== undefined) {
         const startMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
-        const todays = classesForDate(d, iso).filter((x) => x.subject.toLowerCase().includes(q) || q.includes(x.subject.toLowerCase()));
+        const todays = classesForDate(d, iso).filter((x) => x.subject.toLowerCase() === q);
         const firstStart = Math.min(...todays.map((x) => startMin(x.start)));
         if (firstStart <= nowMinutes) return false; // первая пара уже началась → сегодня ничего не берём
         // первая ещё не началась → берём самую первую сегодняшнюю
@@ -176,7 +177,7 @@ export function classOnWeek(
     const iso = addDaysISO(mon, i);
     if (weekOffset === 0 && iso < fromISOdate) continue;
     const q = subjectQuery.toLowerCase();
-    const hit = classesForDate(d, iso).find((c) => c.subject.toLowerCase().includes(q) || q.includes(c.subject.toLowerCase()));
+    const hit = classesForDate(d, iso).find((c) => c.subject.toLowerCase() === q);
     if (hit) return { date: iso, cls: hit };
   }
   return null;
@@ -194,7 +195,7 @@ export function subjectEndDate(d: AppData, subjectName: string): string | null {
   const q = subjectName.toLowerCase();
   let last: string | null = null;
   for (const e of d.schedule) {
-    if (!(e.subject.toLowerCase().includes(q) || q.includes(e.subject.toLowerCase()))) continue;
+    if (!(e.subject.toLowerCase() === q)) continue;
     // Конкретный конец диапазона важнее; если диапазона нет — предмет «бессрочный», его не учитываем
     const end = e.to ?? null;
     if (end && (last === null || end > last)) last = end;
@@ -203,7 +204,7 @@ export function subjectEndDate(d: AppData, subjectName: string): string | null {
   // Идём от конца назад (не дальше года): последний день, когда пара реально стоит в расписании
   for (let i = 0; i <= 366; i++) {
     const iso = addDaysISO(last, -i);
-    if (classesForDate(d, iso).some((c) => c.subject.toLowerCase().includes(q) || q.includes(c.subject.toLowerCase()))) {
+    if (classesForDate(d, iso).some((c) => c.subject.toLowerCase() === q)) {
       return iso;
     }
   }

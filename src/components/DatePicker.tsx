@@ -11,8 +11,8 @@ const MONTHS_NOM = [
 ];
 const WD_HEADER = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 
-export function DatePicker({ onPick, highlight }: { onPick: (iso: string) => void; highlight?: Set<string> }) {
-  const now = useMemo(() => fromISO(todayISO()), []);
+export function DatePicker({ onPick, highlight, initialDate }: { onPick: (iso: string) => void; highlight?: Set<string>; initialDate?: string }) {
+  const now = useMemo(() => fromISO(initialDate ?? todayISO()), [initialDate]);
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const today = todayISO();
@@ -69,16 +69,18 @@ export function DatePicker({ onPick, highlight }: { onPick: (iso: string) => voi
           if (iso === null) return <span key={`e${i}`} />;
           const isToday = iso === today;
           const isHl = !!highlight?.has(iso);
+          const isSelected = iso === initialDate;
           return (
             <button
               key={iso}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => onPick(iso)}
               className="tnum mx-auto flex h-9 w-9 items-center justify-center rounded-full text-[14.5px] cursor-pointer transition-colors"
               style={{
-                color: isToday ? "var(--on-accent)" : isHl ? "var(--accent)" : "var(--ink)",
-                background: isToday ? "var(--accent)" : isHl ? "var(--accent-soft, oklch(0.93 0.03 205))" : "transparent",
-                fontWeight: isToday || isHl ? 700 : 400,
+                color: isToday || isSelected ? "var(--on-accent)" : isHl ? "var(--accent)" : "var(--ink)",
+                background: isToday || isSelected ? "var(--accent)" : isHl ? "var(--accent-soft, oklch(0.93 0.03 205))" : "transparent",
+                fontWeight: isToday || isSelected || isHl ? 700 : 400,
                 boxShadow: isHl && !isToday ? "inset 0 0 0 1.5px var(--accent)" : undefined,
               }}
             >

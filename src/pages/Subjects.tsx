@@ -1,5 +1,5 @@
 // Предметы: список всех дисциплин с прогрессом.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookOpen, ChevronRight, Plus } from "lucide-react";
 import { useAppData } from "@/lib/store";
 import { ProgressBar, SubjectDot, Empty } from "@/components/Bits";
@@ -7,10 +7,13 @@ import { SubjectSheet } from "@/components/SubjectSheet";
 import { plural, formatShort } from "@/lib/dates";
 import { subjectEndDate } from "@/lib/schedule";
 
-export function Subjects({ onOpenSubject }: { onOpenSubject: (id: string) => void }) {
+export function Subjects({ onOpenSubject, addRequested, onAddHandled }: { onOpenSubject: (id: string) => void; addRequested?: boolean; onAddHandled?: () => void }) {
   const d = useAppData();
   const [addOpen, setAddOpen] = useState(false);
 
+  useEffect(() => { if (addRequested) { setAddOpen(true); onAddHandled?.(); } }, [addRequested, onAddHandled]);
+  const [showArchive, setShowArchive] = useState(false);
+  const visible = d.subjects.filter(s => Boolean(s.archived) === showArchive);
   return (
     <div className="screen-enter">
       <header
@@ -37,15 +40,16 @@ export function Subjects({ onOpenSubject }: { onOpenSubject: (id: string) => voi
       </header>
 
       <div className="px-4 mt-4">
-        {d.subjects.length === 0 ? (
+        <div className="flex gap-2 mb-3"><button className="chip" data-active={!showArchive} onClick={() => setShowArchive(false)}>Активные</button><button className="chip" data-active={showArchive} onClick={() => setShowArchive(true)}>Архив ({d.subjects.filter(s => s.archived).length})</button></div>
+        {visible.length === 0 ? (
           <Empty
             icon={<BookOpen size={44} strokeWidth={1.5} />}
-            title="Предметов пока нет"
+            title={showArchive ? "Архив пуст" : "Предметов пока нет"}
             hint="Добавьте первую дисциплину кнопкой «+» выше"
           />
         ) : (
           <div className="card">
-            {d.subjects.map((s) => {
+            {visible.map((s) => {
               const done = s.items.filter((i) => i.done).length;
               const all = s.items.length;
               const endDate = subjectEndDate(d, s.name);

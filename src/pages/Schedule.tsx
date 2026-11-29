@@ -1,16 +1,18 @@
 // Расписание: неделя по дням с учётом числителя/знаменателя, редактирование пар.
-import { useMemo, useState } from "react";
-import { CalendarRange, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useAppData, addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityFlip } from "@/lib/store";
 import { classesForWeek, mondayOf, addDaysISO, parityOf, parityLabel, rangeLabel } from "@/lib/schedule";
 import { formatShort, formatLong, todayISO, parseRuDate, fromISO } from "@/lib/dates";
 import { Sheet, SubjectDot, Empty } from "@/components/Bits";
+import { DatePicker } from "@/components/DatePicker";
+import { formatEntryTime, formatEntryDate, validEntryTime, completeEntryDate } from "@/lib/entryInput";
 import type { ScheduleEntry } from "@/types";
 
 const DAY_NAMES = ["", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 export const DAY_SHORT = ["", "пн", "вт", "ср", "чт", "пт", "сб"];
 
-export function Schedule({ onOpenSubject }: { onOpenSubject: (id: string) => void }) {
+export function Schedule({ onOpenSubject, addRequested, onAddHandled }: { onOpenSubject: (id: string) => void; addRequested?: boolean; onAddHandled?: () => void }) {
   const d = useAppData();
   const [weekOffset, setWeekOffset] = useState(0);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -27,6 +29,7 @@ export function Schedule({ onOpenSubject }: { onOpenSubject: (id: string) => voi
     setEditorOpen(true);
   };
 
+  useEffect(() => { if (addRequested) { setEditing(null); setPresetDay(weekOffset === 0 ? new Date().getDay() || 1 : 1); setEditorOpen(true); onAddHandled?.(); } }, [addRequested, onAddHandled, weekOffset]);
   return (
     <div className="screen-enter">
       <header
@@ -166,6 +169,7 @@ export function Schedule({ onOpenSubject }: { onOpenSubject: (id: string) => voi
         onClose={() => setEditorOpen(false)}
         editing={editing}
         presetDay={presetDay}
+        presetDate={addDaysISO(monday, presetDay - 1)}
       />
     </div>
   );
@@ -178,16 +182,19 @@ export function EntryEditor({
   onClose,
   editing,
   presetDay,
+  presetDate,
   presetSubject,
 }: {
   open: boolean;
   onClose: () => void;
   editing: ScheduleEntry | null;
   presetDay: number;
+  presetDate: string;
   /** Предмет по умолчанию (например, при добавлении пары из окна предмета). */
   presetSubject?: string;
 }) {
   const d = useAppData();
+  const [single, setSingle] = useState(false);
   const [day, setDay] = useState(presetDay);
   const [start, setStart] = useState("17:20");
   const [end, setEnd] = useState("18:40");
@@ -199,15 +206,17 @@ export function EntryEditor({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [tried, setTried] = useState(false);
+  const [calendar, setCalendar] = useState<"from" | "to" | null>(null);
 
   const toDisplay = (iso?: string) => {
     if (!iso) return "";
     const d = fromISO(iso);
-    return `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
+    return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
   };
 
   useMemo(() => {
     if (open) {
+      setSingle(!editing || Boolean(editing.from && editing.from === editing.to));
       setDay(editing?.day ?? presetDay);
       setStart(editing?.start ?? "17:20");
       setEnd(editing?.end ?? "18:40");
@@ -216,9 +225,10 @@ export function EntryEditor({
       setTeacher(editing?.teacher ?? "");
       setRoom(editing?.room ?? "");
       setWeekType(editing?.weekType ?? "both");
-      setFromDate(toDisplay(editing?.from));
-      setToDate(toDisplay(editing?.to));
+      setFromDate(toDisplay(editing ? editing.from : presetDate));
+      setToDate(toDisplay(editing ? editing.to : presetDate));
       setTried(false);
+      setCalendar(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing]);
@@ -226,35 +236,34 @@ export function EntryEditor({
   // «01.09» без года parseRuDate переносит в будущее — для начала курса это
   // ломает диапазон «с 01.09 по 20.12». Если начало оказалось позже конца,
   // пробуем понять начало в текущем году.
-  const toParsed = toDate.trim() ? parseRuDate(toDate) : null;
-  let fromParsed = fromDate.trim() ? parseRuDate(fromDate) : null;
+  const toParsed = single ? (completeEntryDate(fromDate) ? parseRuDate(fromDate) : null) : (completeEntryDate(toDate) ? parseRuDate(toDate) : null);
+  let fromParsed = completeEntryDate(fromDate) ? parseRuDate(fromDate) : null;
   if (fromParsed && toParsed && fromParsed > toParsed) {
     const thisYear = parseRuDate(`${fromDate.trim()} ${new Date().getFullYear()}`);
     if (thisYear && thisYear <= toParsed) fromParsed = thisYear;
   }
   const rangeBad =
     Boolean(fromDate.trim() && !fromParsed) ||
-    Boolean(toDate.trim() && !toParsed) ||
+    Boolean(!single && toDate.trim() && !toParsed) || Boolean(single && !fromParsed) ||
     Boolean(fromParsed && toParsed && fromParsed > toParsed);
 
-  const ok =
-    subject.trim().length > 0 &&
-    /^\d{1,2}:\d{2}$/.test(start) &&
-    /^\d{1,2}:\d{2}$/.test(end) &&
-    !rangeBad;
+  const timeBad = !validEntryTime(start) || !validEntryTime(end) || start >= end;
+  const dateDay = fromParsed && fromParsed === toParsed ? fromISO(fromParsed).getDay() : null;
+  const dayBad = dateDay !== null && (dateDay === 0 || (!single && dateDay !== day));
+  const ok = subject.trim().length > 0 && !timeBad && !rangeBad && !dayBad;
 
   const save = () => {
     setTried(true);
     if (!ok) return;
     const payload = {
-      day,
+      day: single && dateDay !== null ? dateDay : day,
       start,
       end,
       subject: subject.trim(),
       kind,
       teacher: teacher.trim(),
       room: room.trim(),
-      weekType,
+      weekType: single ? "both" as const : weekType,
       from: fromParsed ?? undefined,
       to: toParsed ?? undefined,
     };
@@ -266,6 +275,8 @@ export function EntryEditor({
   return (
     <Sheet open={open} onClose={onClose} title={editing ? "Изменить пару" : "Новая пара"}>
       <div className="flex flex-col gap-4">
+        <div className="flex gap-2"><button className="chip" data-active={single} onClick={() => {setSingle(true); if (!fromDate) setFromDate(toDisplay(presetDate));}}>Разовая</button><button className="chip" data-active={!single} onClick={() => {setSingle(false); if (!editing) {setFromDate("");setToDate("");}}}>Регулярная</button></div>
+        {!single && <>
         <div>
           <span className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
             День недели
@@ -279,21 +290,23 @@ export function EntryEditor({
           </div>
         </div>
 
+        </>}
         <div className="flex gap-3">
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <label htmlFor="se-start" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
               Начало
             </label>
-            <input id="se-start" className="field tnum" inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value)} placeholder="17:20" />
+            <input id="se-start" className="field tnum" inputMode="numeric" value={start} onChange={(e) => setStart(formatEntryTime(e.target.value))} placeholder="17:20" />
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <label htmlFor="se-end" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
               Конец
             </label>
-            <input id="se-end" className="field tnum" inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="18:40" />
+            <input id="se-end" className="field tnum" inputMode="numeric" value={end} onChange={(e) => setEnd(formatEntryTime(e.target.value))} placeholder="18:40" />
           </div>
         </div>
 
+        {tried && timeBad && <p className="-mt-2 text-[13px]" style={{ color: "var(--danger)" }}>Введите корректное время: конец пары должен быть позже начала.</p>}
         <div>
           <label htmlFor="se-subject" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
             Предмет
@@ -313,7 +326,7 @@ export function EntryEditor({
               ))}
             </div>
           )}
-          <input id="se-subject" className="field" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Анатомия" />
+          <input id="se-subject" className="field" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Выберите или введите новый предмет" />
           {tried && !subject.trim() && (
             <p className="mt-1 text-sm" style={{ color: "var(--danger)" }}>Укажите предмет</p>
           )}
@@ -347,29 +360,41 @@ export function EntryEditor({
         </div>
 
         <div className="flex gap-3">
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <label htmlFor="se-from" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
-              Первая дата <span style={{ color: "var(--ink-3)", fontWeight: 400 }}>(необяз.)</span>
+              {single ? "Дата пары" : "Первая дата"} {!single && <span style={{ color: "var(--ink-3)", fontWeight: 400 }}>(необяз.)</span>}
             </label>
-            <input id="se-from" className="field tnum" inputMode="numeric" value={fromDate} onChange={(e) => setFromDate(e.target.value)} placeholder="27.11" />
+            <div className="flex items-center gap-1">
+              <input id="se-from" className="field tnum min-w-0" inputMode="numeric" value={fromDate} onChange={(e) => setFromDate(formatEntryDate(e.target.value))} placeholder="ДД.ММ" />
+              <button type="button" aria-label="Календарь: первая дата" aria-expanded={calendar === "from"} className="shrink-0 w-10 h-11 flex items-center justify-center" style={{ color: "var(--accent)" }} onClick={() => setCalendar(calendar === "from" ? null : "from")}><CalendarDays size={20} /></button>
+            </div>
           </div>
-          <div className="flex-1">
+          {!single && <div className="flex-1 min-w-0">
             <label htmlFor="se-to" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
               Последняя дата <span style={{ color: "var(--ink-3)", fontWeight: 400 }}>(необяз.)</span>
             </label>
-            <input id="se-to" className="field tnum" inputMode="numeric" value={toDate} onChange={(e) => setToDate(e.target.value)} placeholder="18.12" />
-          </div>
+            <div className="flex items-center gap-1">
+              <input id="se-to" className="field tnum min-w-0" inputMode="numeric" value={toDate} onChange={(e) => setToDate(formatEntryDate(e.target.value))} placeholder="ДД.ММ" />
+              <button type="button" aria-label="Календарь: последняя дата" aria-expanded={calendar === "to"} className="shrink-0 w-10 h-11 flex items-center justify-center" style={{ color: "var(--accent)" }} onClick={() => setCalendar(calendar === "to" ? null : "to")}><CalendarDays size={20} /></button>
+            </div>
+          </div>}
         </div>
+        {calendar && <DatePicker key={calendar} initialDate={(calendar === "from" ? fromParsed : toParsed) ?? undefined} onPick={(iso) => {
+          if (calendar === "from") setFromDate(toDisplay(iso));
+          else setToDate(toDisplay(iso));
+          setCalendar(null);
+        }} />}
+        {tried && dayBad && <p className="-mt-2 text-[13px]" style={{ color: "var(--danger)" }}>Выберите дату с понедельника по субботу; для регулярной пары проверьте день недели.</p>}
         <p className="-mt-2 text-[12.5px]" style={{ color: tried && rangeBad ? "var(--danger)" : "var(--ink-3)" }}>
           {tried && rangeBad
-            ? "Проверьте даты: формат «27.11» или «27 ноября», начало раньше конца"
-            : "Курс идёт не весь семестр — укажите границы; пусто = пара идёт всегда"}
+            ? "Проверьте даты: ДД.ММ или ДД.ММ.ГГГГ; начало не позже конца"
+            : "Введите цифры или выберите дату в календаре. Без года — ближайшая будущая дата. Пусто = без ограничения."}
         </p>
         <p className="-mt-2 text-[12.5px]" style={{ color: "var(--ink-3)" }}>
           Ходите на английский к другому преподавателю? Нажмите на пару карандашиком → поменяйте преподавателя и время.
         </p>
 
-        <div>
+        {!single && <div>
           <span className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
             Какие недели
           </span>
@@ -386,7 +411,7 @@ export function EntryEditor({
               </button>
             ))}
           </div>
-        </div>
+        </div>}
 
         <div className="flex gap-3 mt-2">
           {editing && (

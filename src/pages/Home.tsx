@@ -1,14 +1,18 @@
 // Главная: сводка и ближайшие даты — с сегодня до конца следующей календарной недели.
 // Просроченные (дата раньше сегодня) — отдельным блоком. Всё остальное — во вкладке «Дедлайны».
+import { useEffect, useState } from "react";
+import { QuickTask } from "@/components/QuickTask";
 import { CalendarClock } from "lucide-react";
 import { useAppData, datedEntries, totals } from "@/lib/store";
-import { daysUntil, relLabel, formatLong, todayISO, plural, addDays } from "@/lib/dates";
+import { relLabel, formatLong, todayISO, plural, addDays } from "@/lib/dates";
 import { classesForDate, mondayOf } from "@/lib/schedule";
-import { DateBadge, SubjectDot } from "@/components/Bits";
+import { SubjectDot } from "@/components/Bits";
 import { Backup } from "@/components/Backup";
 
 export function Home({ onOpenSubject }: { onOpenSubject: (id: string) => void }) {
   const d = useAppData();
+  const [, tick] = useState(0);
+  useEffect(() => { const refresh = () => tick(x => x + 1); const timer = setInterval(refresh, 30000); document.addEventListener("visibilitychange", refresh); return () => {clearInterval(timer); document.removeEventListener("visibilitychange", refresh);}; }, []);
   const t = totals(d);
 
   // Пары сегодня, а если их нет (или все уже начались/прошли) — ближайший день с парами.
@@ -113,25 +117,7 @@ export function Home({ onOpenSubject }: { onOpenSubject: (id: string) => void })
               Просрочено
             </h2>
             <div className="card divide-y-0">
-              {overdue.map((e) => (
-                <button
-                  key={e.item.id}
-                  type="button"
-                  onClick={() => onOpenSubject(e.subjectId)}
-                  className="hairline-b flex w-full items-center gap-3 px-4 py-3.5 text-left cursor-pointer min-h-[56px]"
-                >
-                  <SubjectDot name={e.subjectName} />
-                  <span className="flex-1 min-w-0 break-words">
-                    <span className="block text-[16px] leading-snug" style={{ color: "var(--ink)" }}>
-                      {e.item.title}
-                    </span>
-                    <span className="block text-[13px]" style={{ color: "var(--ink-3)" }}>
-                      {e.subjectName}
-                    </span>
-                  </span>
-                  <DateBadge label={relLabel(e.item.date!)} urgent="over" />
-                </button>
-              ))}
+              {overdue.map(e => <QuickTask key={e.item.id} entry={e} onOpenSubject={onOpenSubject}/>)}
             </div>
           </section>
         )}
@@ -150,28 +136,7 @@ export function Home({ onOpenSubject }: { onOpenSubject: (id: string) => void })
             </div>
           ) : (
             <div className="card">
-              {upcoming.map((e) => {
-                const n = daysUntil(e.item.date!);
-                return (
-                  <button
-                    key={e.item.id}
-                    type="button"
-                    onClick={() => onOpenSubject(e.subjectId)}
-                    className="hairline-b flex w-full items-center gap-3 px-4 py-3.5 text-left cursor-pointer min-h-[56px]"
-                  >
-                    <SubjectDot name={e.subjectName} />
-                    <span className="flex-1 min-w-0 break-words">
-                      <span className="block text-[16px] leading-snug" style={{ color: "var(--ink)" }}>
-                        {e.item.title}
-                      </span>
-                      <span className="block text-[13px]" style={{ color: "var(--ink-3)" }}>
-                        {e.subjectName}
-                      </span>
-                    </span>
-                    <DateBadge label={relLabel(e.item.date!)} urgent={n <= 2 ? "soon" : "ok"} />
-                  </button>
-                );
-              })}
+              {upcoming.map(e => <QuickTask key={e.item.id} entry={e} onOpenSubject={onOpenSubject}/>)}
             </div>
           )}
         </section>

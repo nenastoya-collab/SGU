@@ -5,7 +5,7 @@ import { ItemRow } from "./ItemRow";
 import { ItemSheet } from "./ItemSheet";
 import { SubjectSheet } from "./SubjectSheet";
 import { ProgressBar, Empty } from "./Bits";
-import { useAppData } from "@/lib/store";
+import { useAppData, updateSubject } from "@/lib/store";
 import { daysUntil, formatShort } from "@/lib/dates";
 import { subjectEndDate } from "@/lib/schedule";
 import type { SubjectItem } from "@/types";
@@ -140,6 +140,7 @@ export function SubjectDetail({
 
         {/* Пометки + чек-лист */}
         <div className="flex-1 overflow-y-auto px-4 pb-40">
+          <button type="button" className="chip mb-4" onClick={() => { if (subject.archived || window.confirm("Переместить предмет в архив? Его задачи будут скрыты с главной и из дедлайнов, но сохранятся.")) updateSubject(subject.id, { archived: !subject.archived }); }}>{subject.archived ? "Вернуть из архива" : "В архив"}</button>
           {subject.notes && (
             <div className="card px-4 py-3.5 mb-5 flex gap-3 items-start">
               <StickyNote size={19} className="shrink-0 mt-0.5" style={{ color: "var(--accent)" }} />

@@ -1,4 +1,5 @@
 // Строка чек-листа: галочка, название, детали, дата, редактирование.
+import { LinkedText } from "./LinkedText";
 import { Check, Pencil } from "lucide-react";
 import { DateBadge } from "./Bits";
 import { daysUntil, relLabel } from "@/lib/dates";
@@ -32,7 +33,7 @@ export function ItemRow({
         onClick={toggle}
         aria-pressed={item.done}
         aria-label={item.done ? `Снять отметку: ${item.title}` : `Отметить выполненным: ${item.title}`}
-        className="flex flex-1 items-start gap-3 py-3.5 pr-1 text-left cursor-pointer min-h-[56px]"
+        className="flex items-start gap-3 py-3.5 pr-3 text-left cursor-pointer min-h-[56px]"
       >
         <span
           className="mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full transition-all duration-150"
@@ -43,7 +44,8 @@ export function ItemRow({
         >
           {item.done && <Check size={16} strokeWidth={3} color="var(--on-accent)" />}
         </span>
-        <span className="flex-1 min-w-0">
+      </button>
+        <span className="flex-1 min-w-0 py-3.5 break-words whitespace-pre-wrap">
           <span
             className="block text-[16px] leading-snug transition-colors"
             style={{
@@ -52,11 +54,11 @@ export function ItemRow({
               textDecorationColor: "var(--ink-3)",
             }}
           >
-            {item.title}
+            <LinkedText text={item.title}/>
           </span>
           {item.details && (
             <span className="block mt-1 text-[13.5px] leading-snug" style={{ color: "var(--ink-3)" }}>
-              {item.details}
+              <LinkedText text={item.details}/>
             </span>
           )}
           {item.date && urgency && (
@@ -65,7 +67,6 @@ export function ItemRow({
             </span>
           )}
         </span>
-      </button>
       <button
         type="button"
         onClick={onEdit}

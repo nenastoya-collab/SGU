@@ -1,10 +1,11 @@
 // Дедлайны: все НЕСДЕЛАННЫЕ пункты с датами по хронологии,
 // а ниже — раздел «Без даты»: пункты, которым дату ещё не назначили.
 // Сделанные здесь не показываем — они остаются видны внутри предмета.
+import { QuickTask } from "@/components/QuickTask";
 import { CalendarDays } from "lucide-react";
 import { useAppData, datedEntries } from "@/lib/store";
 import { daysUntil, relLabel, formatShort } from "@/lib/dates";
-import { DateBadge, SubjectDot, Empty } from "@/components/Bits";
+import { DateBadge, Empty } from "@/components/Bits";
 
 export function Deadlines({ onOpenSubject }: { onOpenSubject: (id: string) => void }) {
   const d = useAppData();
@@ -19,7 +20,7 @@ export function Deadlines({ onOpenSubject }: { onOpenSubject: (id: string) => vo
   });
 
   // Пункты без даты: не теряются. Дату ставим внутри пункта (карандашик), как обычно.
-  const undated = d.subjects.flatMap((s) =>
+  const undated = d.subjects.filter(s => !s.archived).flatMap((s) =>
     s.items
       .filter((it) => !it.done && !it.date)
       .map((it) => ({ subjectId: s.id, subjectName: s.name, item: it }))
@@ -57,24 +58,7 @@ export function Deadlines({ onOpenSubject }: { onOpenSubject: (id: string) => vo
                     <DateBadge label={relLabel(g.date)} urgent={urgent} />
                   </div>
                   <div className="card">
-                    {g.entries.map((e) => (
-                      <button
-                        key={e.item.id}
-                        type="button"
-                        onClick={() => onOpenSubject(e.subjectId)}
-                        className="hairline-b flex w-full items-center gap-3 px-4 py-3.5 text-left cursor-pointer min-h-[56px]"
-                      >
-                        <SubjectDot name={e.subjectName} />
-                        <span className="flex-1 min-w-0">
-                          <span className="block text-[16px] leading-snug" style={{ color: "var(--ink)" }}>
-                            {e.item.title}
-                          </span>
-                          <span className="block text-[13px]" style={{ color: "var(--ink-3)" }}>
-                            {e.subjectName}
-                          </span>
-                        </span>
-                      </button>
-                    ))}
+                    {g.entries.map(e => <QuickTask key={e.item.id} entry={e} onOpenSubject={onOpenSubject}/>)}
                   </div>
                 </section>
               );
@@ -88,24 +72,7 @@ export function Deadlines({ onOpenSubject }: { onOpenSubject: (id: string) => vo
                   </h2>
                 </div>
                 <div className="card">
-                  {undated.map((e) => (
-                    <button
-                      key={e.item.id}
-                      type="button"
-                      onClick={() => onOpenSubject(e.subjectId)}
-                      className="hairline-b flex w-full items-center gap-3 px-4 py-3.5 text-left cursor-pointer min-h-[56px]"
-                    >
-                      <SubjectDot name={e.subjectName} />
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-[16px] leading-snug" style={{ color: "var(--ink)" }}>
-                          {e.item.title}
-                        </span>
-                        <span className="block text-[13px]" style={{ color: "var(--ink-3)" }}>
-                          {e.subjectName}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
+                  {undated.map(e => <QuickTask key={e.item.id} entry={e} onOpenSubject={onOpenSubject}/>)}
                 </div>
               </section>
             )}

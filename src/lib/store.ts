@@ -4,7 +4,7 @@ import type { AppData, ScheduleEntry, Subject, SubjectItem } from "@/types";
 import { seedData, seedSchedule, SCHED_VERSION } from "./seed";
 import { withNewStart } from "./schedule";
 
-const KEY = "study-helper-v2";
+const KEY = typeof location !== "undefined" && /^\/SGU-test(?:\/|$)/i.test(location.pathname) ? "study-helper-test-v32" : "study-helper-v2";
 
 let data: AppData = load();
 const listeners = new Set<() => void>();
@@ -50,23 +50,22 @@ function migrate(d: AppData): AppData {
   // Сетка расписания: обновляем до актуальной версии.
   // Совпадающие слоты (день+время+предмет) сохраняют старый id — переносы и отмены не слетают;
   // записи, добавленные пользователем вручную (длинные случайные id), не трогаем.
-  if (d.schedVersion !== SCHED_VERSION) {
+  if ((d.schedVersion ?? 0) < SCHED_VERSION) {
     const old = Array.isArray(d.schedule) ? d.schedule : [];
     const fresh = seedSchedule();
     const slotKey = (e: ScheduleEntry) => `${e.day}|${e.start}|${e.subject}`;
     const oldBySlot = new Map(old.map((e) => [slotKey(e), e]));
     const usedOld = new Set<string>();
     const merged = fresh.map((e) => {
-      const o = oldBySlot.get(slotKey(e));
+      const o = old.find(x => x.id === e.id) ?? oldBySlot.get(slotKey(e));
       if (o && !usedOld.has(o.id)) {
         usedOld.add(o.id);
-        return { ...e, id: o.id };
+        return o;
       }
       return e;
     });
-    const isSeedId = (id: string) => /^sc[0-9a-z]{1,2}$/.test(id);
-    const userEntries = old.filter((e) => !isSeedId(e.id));
-    d.schedule = [...merged, ...userEntries];
+    const userEntries = old.filter((e) => !usedOld.has(e.id));
+    d.schedule = [...merged.filter(e => !d.deletedScheduleIds?.includes(e.id)), ...userEntries];
     const keptIds = new Set(d.schedule.map((e) => e.id));
     d.cancels = (Array.isArray(d.cancels) ? d.cancels : []).filter((c) => keptIds.has(c.entryId));
     d.schedVersion = SCHED_VERSION;
@@ -170,13 +169,15 @@ export function deleteItem(subjectId: string, itemId: string) {
 // --- Расписание ---
 
 export function addScheduleEntry(e: Omit<ScheduleEntry, "id">) {
-  data = { ...data, schedule: [...data.schedule, { ...e, id: uid() }] };
+  const subjects = data.subjects.some(s => s.name === e.subject) ? data.subjects : [...data.subjects, { id: uid(), name: e.subject, teacher: e.teacher, items: [] }];
+  data = { ...data, subjects, schedule: [...data.schedule, { ...e, id: uid() }] };
   emit();
 }
 
 export function updateScheduleEntry(id: string, patch: Partial<Omit<ScheduleEntry, "id">>) {
   data = {
     ...data,
+    subjects: patch.subject && !data.subjects.some(s => s.name === patch.subject) ? [...data.subjects, {id: uid(), name: patch.subject, teacher: patch.teacher, items: []}] : data.subjects,
     schedule: data.schedule.map((e) => (e.id === id ? { ...e, ...patch } : e)),
   };
   emit();
@@ -185,6 +186,7 @@ export function updateScheduleEntry(id: string, patch: Partial<Omit<ScheduleEntr
 export function deleteScheduleEntry(id: string) {
   data = {
     ...data,
+    deletedScheduleIds: [...(data.deletedScheduleIds ?? []), id],
     schedule: data.schedule.filter((e) => e.id !== id),
     cancels: data.cancels.filter((c) => c.entryId !== id),
   };
@@ -272,7 +274,7 @@ export interface DatedEntry {
 /** Все пункты с датами, по хронологии. */
 export function datedEntries(d: AppData): DatedEntry[] {
   const out: DatedEntry[] = [];
-  d.subjects.forEach((s) =>
+  d.subjects.filter(s => !s.archived).forEach((s) =>
     s.items.forEach((it) => {
       if (it.date) out.push({ subjectId: s.id, subjectName: s.name, item: it });
     })
@@ -283,7 +285,7 @@ export function datedEntries(d: AppData): DatedEntry[] {
 export function totals(d: AppData) {
   let done = 0;
   let all = 0;
-  d.subjects.forEach((s) => {
+  d.subjects.filter(s => !s.archived).forEach((s) => {
     all += s.items.length;
     done += s.items.filter((i) => i.done).length;
   });
@@ -307,7 +309,9 @@ export function importJSON(json: string): number | null {
         typeof s === "object" &&
         s !== null &&
         typeof (s as Subject).name === "string" &&
-        Array.isArray((s as Subject).items)
+        Array.isArray((s as Subject).items) &&
+        typeof (s as Subject).id === "string" &&
+        (s as Subject).items.every(it => it !== null && typeof it === "object" && typeof it.id === "string" && typeof it.title === "string" && typeof it.done === "boolean")
     );
     if (!valid) return null;
     data = migrate({
@@ -316,6 +320,8 @@ export function importJSON(json: string): number | null {
       cancels: parsed.data.cancels,
       extras: parsed.data.extras,
       settings: parsed.data.settings,
+      schedVersion: parsed.data.schedVersion,
+      deletedScheduleIds: parsed.data.deletedScheduleIds,
     });
     emit();
     return subjects.length;
