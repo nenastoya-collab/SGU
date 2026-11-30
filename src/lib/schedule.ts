@@ -208,7 +208,7 @@ export function subjectEndDate(d: AppData, subjectName: string): string | null {
       return iso;
     }
   }
-  return last;
+  return null;
 }
 
 /** Сдвигает «HH:MM» на mins минут (для относительных переносов «на час позже»). */

@@ -27,3 +27,18 @@ test('task completion and backup',()=>{store.updateItem('a','t',{done:true});con
 test('reject malformed backup',()=>{let d=fixture();d.subjects[0].items=[null];assert.equal(store.importJSON(JSON.stringify({data:d})),null)});
 test('fresh anatomy has only exam',()=>assert.deepEqual(seed.seedData().subjects.find(x=>x.name==='Анатомия').items.map(x=>x.title),['Экзамен']));
 test('nearest beyond three weeks',()=>{let d=fixture();d.schedule=d.schedule.slice(0,1).map(x=>({...x,from:'2027-01-11'}));assert.equal(s.findNextClass(d,'Анатомия','2026-11-30',183).date,'2027-01-11')});
+test('delete scopes preserve other dates and tasks',()=>{
+ for(const scope of ['one','future','all']) {
+  store.importJSON(JSON.stringify({data:fixture()}));
+  if(scope==='one')store.cancelOccurrence('x','2026-11-30');
+  if(scope==='future')store.endScheduleEntryFrom('x','2026-11-30');
+  if(scope==='all')store.deleteScheduleEntry('x');
+  store.importJSON(store.exportJSON());
+  const d=store.useAppData(), has=date=>s.classesForDate(d,date).some(c=>c.key==='x');
+  assert.equal(has('2026-11-23'),scope!=='all');
+  assert.equal(has('2026-11-30'),false);
+  assert.equal(has('2026-12-07'),scope==='one');
+  assert.ok(s.classesForDate(d,'2026-12-07').some(c=>c.key==='y'));
+  assert.equal(d.subjects.find(x=>x.id==='a').items.length,1);
+ }
+});

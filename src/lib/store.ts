@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import type { AppData, ScheduleEntry, Subject, SubjectItem } from "@/types";
 import { seedData, seedSchedule, SCHED_VERSION } from "./seed";
-import { withNewStart } from "./schedule";
+import { addDaysISO, withNewStart } from "./schedule";
 
 const KEY = typeof location !== "undefined" && /^\/SGU-test(?:\/|$)/i.test(location.pathname) ? "study-helper-test-v32" : "study-helper-v2";
 
@@ -191,6 +191,16 @@ export function deleteScheduleEntry(id: string) {
     cancels: data.cancels.filter((c) => c.entryId !== id),
   };
   emit();
+}
+
+/** Завершить серию перед выбранной датой, сохранив прошлые занятия. */
+export function endScheduleEntryFrom(id: string, date: string) {
+  const entry = data.schedule.find(e => e.id === id);
+  if (!entry) return;
+  const to = addDaysISO(date, -1);
+  if (entry.from && to < entry.from) { deleteScheduleEntry(id); return; }
+  if (entry.to && entry.to < date) return;
+  updateScheduleEntry(id, { to });
 }
 
 /** Отменить регулярную пару в конкретную дату. */

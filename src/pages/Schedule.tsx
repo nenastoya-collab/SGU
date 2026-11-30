@@ -1,7 +1,7 @@
 // Расписание: неделя по дням с учётом числителя/знаменателя, редактирование пар.
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useAppData, addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityFlip } from "@/lib/store";
+import { useAppData, addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, cancelOccurrence, endScheduleEntryFrom, setParityFlip } from "@/lib/store";
 import { classesForWeek, mondayOf, addDaysISO, parityOf, parityLabel, rangeLabel } from "@/lib/schedule";
 import { formatShort, formatLong, todayISO, parseRuDate, fromISO } from "@/lib/dates";
 import { Sheet, SubjectDot, Empty } from "@/components/Bits";
@@ -17,6 +17,7 @@ export function Schedule({ onOpenSubject, addRequested, onAddHandled }: { onOpen
   const [weekOffset, setWeekOffset] = useState(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ScheduleEntry | null>(null);
+  const [occurrenceDate, setOccurrenceDate] = useState<string | undefined>();
   const [presetDay, setPresetDay] = useState<number>(1);
 
   const monday = addDaysISO(mondayOf(todayISO()), weekOffset * 7);
@@ -149,6 +150,7 @@ export function Schedule({ onOpenSubject, addRequested, onAddHandled }: { onOpen
                           style={{ color: "var(--ink-3)" }}
                           onClick={() => {
                             setEditing(entry);
+                            setOccurrenceDate(day.date);
                             setEditorOpen(true);
                           }}
                         >
@@ -168,6 +170,7 @@ export function Schedule({ onOpenSubject, addRequested, onAddHandled }: { onOpen
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         editing={editing}
+        occurrenceDate={editing ? occurrenceDate : undefined}
         presetDay={presetDay}
         presetDate={addDaysISO(monday, presetDay - 1)}
       />
@@ -184,6 +187,7 @@ export function EntryEditor({
   presetDay,
   presetDate,
   presetSubject,
+  occurrenceDate,
 }: {
   open: boolean;
   onClose: () => void;
@@ -192,6 +196,7 @@ export function EntryEditor({
   presetDate: string;
   /** Предмет по умолчанию (например, при добавлении пары из окна предмета). */
   presetSubject?: string;
+  occurrenceDate?: string;
 }) {
   const d = useAppData();
   const [single, setSingle] = useState(false);
@@ -205,6 +210,8 @@ export function EntryEditor({
   const [weekType, setWeekType] = useState<ScheduleEntry["weekType"]>("both");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteScope, setDeleteScope] = useState<"one" | "future" | "all">("one");
   const [tried, setTried] = useState(false);
   const [calendar, setCalendar] = useState<"from" | "to" | null>(null);
 
@@ -228,6 +235,8 @@ export function EntryEditor({
       setFromDate(toDisplay(editing ? editing.from : presetDate));
       setToDate(toDisplay(editing ? editing.to : presetDate));
       setTried(false);
+      setConfirmDelete(false);
+      setDeleteScope("one");
       setCalendar(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -271,6 +280,31 @@ export function EntryEditor({
     else addScheduleEntry(payload);
     onClose();
   };
+
+  const selectedDate = occurrenceDate ?? (editing?.from && editing.from === editing.to ? editing.from : undefined);
+  if (confirmDelete && editing) return (
+    <Sheet open={open} onClose={() => setConfirmDelete(false)} title="Удалить пару?">
+      <div className="flex flex-col gap-2">
+        <div className="font-semibold">{editing.subject}</div>
+        <div className="text-sm" style={{color: "var(--ink-3)"}}>{selectedDate ? formatShort(selectedDate) : DAY_NAMES[editing.day]}, {editing.start}</div>
+        {selectedDate ? ([ ["one", "Только эту пару"], ["future", "Эту и все последующие пары"], ["all", "Убрать полностью, включая прошлые даты"] ] as const).map(([value, label]) => (
+          <label key={value} className="flex items-center gap-3 min-h-[40px] text-[15px] leading-snug cursor-pointer">
+            <input type="radio" name="delete-scope" checked={deleteScope === value} onChange={() => setDeleteScope(value)} className="w-5 h-5 shrink-0" style={{accentColor: "var(--ink)"}} />{label}
+          </label>
+        )) : <p className="text-sm">Удалить все повторения, включая прошлые даты? Для удаления отдельной пары откройте её в расписании.</p>}
+        <div className="flex gap-2 mt-2 pt-3 hairline-t">
+          <button type="button" className="flex-1 rounded-2xl min-h-[48px]" style={{background: "var(--surface-2)"}} onClick={() => setConfirmDelete(false)}>Отмена</button>
+          <button type="button" className="flex-1 rounded-2xl min-h-[48px] font-semibold" style={{background: "var(--danger)", color: "white"}} onClick={() => {
+            if (!selectedDate || deleteScope === "all") deleteScheduleEntry(editing.id);
+            else if (deleteScope === "one") cancelOccurrence(editing.id, selectedDate);
+            else endScheduleEntryFrom(editing.id, selectedDate);
+            setConfirmDelete(false);
+            onClose();
+          }}>Удалить</button>
+        </div>
+      </div>
+    </Sheet>
+  );
 
   return (
     <Sheet open={open} onClose={onClose} title={editing ? "Изменить пару" : "Новая пара"}>
@@ -421,8 +455,8 @@ export function EntryEditor({
               className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl cursor-pointer transition-transform active:scale-95"
               style={{ background: "var(--danger-soft)", color: "var(--danger)" }}
               onClick={() => {
-                deleteScheduleEntry(editing.id);
-                onClose();
+                setDeleteScope("one");
+                setConfirmDelete(true);
               }}
             >
               <Trash2 size={20} />
