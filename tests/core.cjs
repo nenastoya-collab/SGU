@@ -42,3 +42,8 @@ test('delete scopes preserve other dates and tasks',()=>{
   assert.equal(d.subjects.find(x=>x.id==='a').items.length,1);
  }
 });
+const defaults=require('../src/lib/entryDefaults.ts');
+test('all existing time slots match seed',()=>{for(const e of seed.seedData().schedule) assert.equal(defaults.defaultEnd(e.start,e.day),e.end)});
+test('custom time and invalid time',()=>{assert.equal(defaults.defaultEnd('16:00',6),'17:35');assert.equal(defaults.defaultEnd('16:00',1),'17:20');assert.equal(defaults.defaultEnd('23:00',1),'');assert.equal(defaults.defaultEnd('10',1),'')});
+test('subject and kind defaults',()=>{const d=seed.seedData();assert.deepEqual(defaults.entryDefaults(d,'История культуры','лекция','2026-12-02'),{teacher:'Зеленкина А. С.',room:'18 корпус, 105'});assert.deepEqual(defaults.entryDefaults(d,'Новый предмет','лекция','2026-12-02'),{teacher:'',room:''});});
+test('different kinds and cancelled occurrence',()=>{const d=fixture();d.schedule[0].teacher='A';d.schedule[1].teacher='B';d.schedule[1].kind='практика';assert.equal(defaults.entryDefaults(d,'Анатомия','практика','2026-11-30').teacher,'B');d.schedule[0].to='2026-11-30';d.schedule[0].from='2026-11-30';d.cancels=[{entryId:'x',date:'2026-11-30'}];assert.equal(defaults.entryDefaults(d,'Анатомия','лекция','2026-11-30').teacher,'');});

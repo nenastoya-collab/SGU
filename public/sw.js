@@ -3,7 +3,7 @@
 // статика (js/css/иконки) — сначала кэш.
 // Поколение кэша: при смене номера старые кэши стираются в activate.
 const PREFIX = "study-helper:" + self.registration.scope + ":";
-const CACHE = PREFIX + "36";
+const CACHE = PREFIX + "37";
 const ASSETS = ["./", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

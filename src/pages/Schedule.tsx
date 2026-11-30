@@ -7,6 +7,7 @@ import { formatShort, formatLong, todayISO, parseRuDate, fromISO } from "@/lib/d
 import { Sheet, SubjectDot, Empty } from "@/components/Bits";
 import { DatePicker } from "@/components/DatePicker";
 import { formatEntryTime, formatEntryDate, validEntryTime, completeEntryDate } from "@/lib/entryInput";
+import { TIME_SLOTS, defaultEnd, entryDefaults } from "@/lib/entryDefaults";
 import type { ScheduleEntry } from "@/types";
 
 const DAY_NAMES = ["", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
@@ -229,8 +230,9 @@ export function EntryEditor({
       setEnd(editing?.end ?? "18:40");
       setSubject(editing?.subject ?? presetSubject ?? "");
       setKind(editing?.kind ?? "лекция");
-      setTeacher(editing?.teacher ?? "");
-      setRoom(editing?.room ?? "");
+      const defaults = !editing && presetSubject ? entryDefaults(d, presetSubject, "лекция", presetDate) : null;
+      setTeacher(editing ? editing.teacher ?? "" : defaults?.teacher ?? "");
+      setRoom(editing ? editing.room ?? "" : defaults?.room ?? "");
       setWeekType(editing?.weekType ?? "both");
       setFromDate(toDisplay(editing ? editing.from : presetDate));
       setToDate(toDisplay(editing ? editing.to : presetDate));
@@ -260,6 +262,16 @@ export function EntryEditor({
   const dateDay = fromParsed && fromParsed === toParsed ? fromISO(fromParsed).getDay() : null;
   const dayBad = dateDay !== null && (dateDay === 0 || (!single && dateDay !== day));
   const ok = subject.trim().length > 0 && !timeBad && !rangeBad && !dayBad;
+
+  const fillDetails = (name: string, type: ScheduleEntry["kind"]) => {
+    const defaults = entryDefaults(d, name, type, fromParsed ?? presetDate);
+    setTeacher(defaults.teacher);
+    setRoom(defaults.room);
+  };
+  const changeStart = (value: string) => {
+    setStart(value);
+    setEnd(defaultEnd(value, single ? dateDay ?? day : day));
+  };
 
   const save = () => {
     setTried(true);
@@ -330,7 +342,7 @@ export function EntryEditor({
             <label htmlFor="se-start" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
               Начало
             </label>
-            <input id="se-start" className="field tnum" inputMode="numeric" value={start} onChange={(e) => setStart(formatEntryTime(e.target.value))} placeholder="17:20" />
+            <input id="se-start" className="field tnum" inputMode="numeric" value={start} onChange={(e) => changeStart(formatEntryTime(e.target.value))} placeholder="17:20" />
           </div>
           <div className="flex-1 min-w-0">
             <label htmlFor="se-end" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
@@ -340,6 +352,9 @@ export function EntryEditor({
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-2 -mt-2" aria-label="Быстрый выбор начала пары">
+          {TIME_SLOTS.map(([time]) => <button key={time} type="button" className="chip tnum" data-active={start === time} onClick={() => changeStart(time)}>{time}</button>)}
+        </div>
         {tried && timeBad && <p className="-mt-2 text-[13px]" style={{ color: "var(--danger)" }}>Введите корректное время: конец пары должен быть позже начала.</p>}
         <div>
           <label htmlFor="se-subject" className="block mb-1.5 text-[15px] font-semibold" style={{ color: "var(--ink-2)" }}>
@@ -353,14 +368,14 @@ export function EntryEditor({
                   type="button"
                   className="chip"
                   data-active={subject === s.name}
-                  onClick={() => setSubject(s.name)}
+                  onClick={() => { if (subject !== s.name) { setSubject(s.name); fillDetails(s.name, kind); } }}
                 >
                   {s.name}
                 </button>
               ))}
             </div>
           )}
-          <input id="se-subject" className="field" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Выберите или введите новый предмет" />
+          <input id="se-subject" className="field" value={subject} onChange={(e) => { setSubject(e.target.value); fillDetails(e.target.value, kind); }} placeholder="Выберите или введите новый предмет" />
           {tried && !subject.trim() && (
             <p className="mt-1 text-sm" style={{ color: "var(--danger)" }}>Укажите предмет</p>
           )}
@@ -372,7 +387,7 @@ export function EntryEditor({
           </span>
           <div className="flex gap-2">
             {(["лекция", "практика"] as const).map((k) => (
-              <button key={k} type="button" className="chip" data-active={kind === k} onClick={() => setKind(k)}>
+              <button key={k} type="button" className="chip" data-active={kind === k} onClick={() => { if (kind !== k) { setKind(k); fillDetails(subject, k); } }}>
                 {k}
               </button>
             ))}
@@ -423,9 +438,6 @@ export function EntryEditor({
           {tried && rangeBad
             ? "Проверьте даты: ДД.ММ или ДД.ММ.ГГГГ; начало не позже конца"
             : "Введите цифры или выберите дату в календаре. Без года — ближайшая будущая дата. Пусто = без ограничения."}
-        </p>
-        <p className="-mt-2 text-[12.5px]" style={{ color: "var(--ink-3)" }}>
-          Ходите на английский к другому преподавателю? Нажмите на пару карандашиком → поменяйте преподавателя и время.
         </p>
 
         {!single && <div>
