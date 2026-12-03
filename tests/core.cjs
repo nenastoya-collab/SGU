@@ -47,3 +47,13 @@ test('all existing time slots match seed',()=>{for(const e of seed.seedData().sc
 test('custom time and invalid time',()=>{assert.equal(defaults.defaultEnd('16:00',6),'17:35');assert.equal(defaults.defaultEnd('16:00',1),'17:20');assert.equal(defaults.defaultEnd('23:00',1),'');assert.equal(defaults.defaultEnd('10',1),'')});
 test('subject and kind defaults',()=>{const d=seed.seedData();assert.deepEqual(defaults.entryDefaults(d,'История культуры','лекция','2026-12-02'),{teacher:'Зеленкина А. С.',room:'18 корпус, 105'});assert.deepEqual(defaults.entryDefaults(d,'Новый предмет','лекция','2026-12-02'),{teacher:'',room:''});});
 test('different kinds and cancelled occurrence',()=>{const d=fixture();d.schedule[0].teacher='A';d.schedule[1].teacher='B';d.schedule[1].kind='практика';assert.equal(defaults.entryDefaults(d,'Анатомия','практика','2026-11-30').teacher,'B');d.schedule[0].to='2026-11-30';d.schedule[0].from='2026-11-30';d.cancels=[{entryId:'x',date:'2026-11-30'}];assert.equal(defaults.entryDefaults(d,'Анатомия','лекция','2026-11-30').teacher,'');});
+test('edit existing task preserves identity and updates dated entries',()=>{
+ store.importJSON(JSON.stringify({data:fixture()}));
+ store.updateItem('a','t',{title:'Новое название',details:'Детали',date:'2026-12-10'});
+ const entry=store.datedEntries(store.useAppData()).find(e=>e.item.id==='t');
+ assert.equal(entry.subjectId,'a'); assert.equal(entry.item.title,'Новое название'); assert.equal(entry.item.details,'Детали'); assert.equal(entry.item.date,'2026-12-10'); assert.equal(entry.item.done,false);
+ store.updateItem('a','t',{date:undefined});
+ assert.equal(store.datedEntries(store.useAppData()).some(e=>e.item.id==='t'),false);
+ store.importJSON(store.exportJSON());
+ assert.equal(store.useAppData().subjects.find(x=>x.id==='a').items[0].title,'Новое название');
+});

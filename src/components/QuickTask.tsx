@@ -6,9 +6,11 @@ import { findNextClass } from "@/lib/schedule";
 import { DateBadge, Sheet } from "./Bits";
 import { DatePicker } from "./DatePicker";
 import { LinkedText } from "./LinkedText";
+import { ItemSheet } from "./ItemSheet";
 export function QuickTask({ entry: e, onOpenSubject }: { entry: DatedEntry; onOpenSubject: (id: string) => void }) {
   const d = useAppData();
   const [open, setOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [calendar, setCalendar] = useState(false);
   const [error, setError] = useState(false);
@@ -26,8 +28,9 @@ export function QuickTask({ entry: e, onOpenSubject }: { entry: DatedEntry; onOp
   const n = e.item.date ? daysUntil(e.item.date) : 99;
   return <div className="hairline-b flex items-start gap-2 px-3 py-3">
     <button type="button" className="w-10 h-10 shrink-0 flex items-center justify-center" aria-label="Отметить выполненным" onClick={() => setCompleteOpen(true)}><span className="w-6 h-6 rounded-full border-2" style={{borderColor:"var(--ink-3)"}} /></button>
-    <div className="flex-1 min-w-0 break-words whitespace-pre-wrap"><LinkedText text={e.item.title}/>{e.item.details && <div className="text-[13px]" style={{color:"var(--ink-3)"}}><LinkedText text={e.item.details}/></div>}<button type="button" className="block text-[13px] text-left" style={{color:"var(--ink-3)"}} onClick={() => onOpenSubject(e.subjectId)}>{e.subjectName}</button></div>
+    <div className="flex-1 min-w-0 break-words whitespace-pre-wrap"><div className="relative"><button type="button" className="absolute inset-0 w-full cursor-pointer rounded focus-visible:outline focus-visible:outline-2" aria-label={`Изменить задачу: ${e.item.title}`} onClick={() => setEditOpen(true)} /><span className="pointer-events-none relative [&_a]:pointer-events-auto"><LinkedText text={e.item.title}/></span></div>{e.item.details && <div className="text-[13px]" style={{color:"var(--ink-3)"}}><LinkedText text={e.item.details}/></div>}<button type="button" className="block text-[13px] text-left" style={{color:"var(--ink-3)"}} onClick={() => onOpenSubject(e.subjectId)}>{e.subjectName}</button></div>
     <button type="button" className="shrink-0 min-h-10" aria-label="Перенести срок" onClick={() => {setCalendar(false);setError(false);setChoice("");setDateText(e.item.date ?? "");setOpen(true);}}><DateBadge label={e.item.date ? relLabel(e.item.date) : "Без даты"} urgent={n<0?"over":n<=2?"soon":"ok"}/></button>
+    {editOpen && <ItemSheet open={editOpen} onClose={() => setEditOpen(false)} subjectId={e.subjectId} editing={e.item} editingSubjectId={e.subjectId} />}
     <Sheet open={completeOpen} onClose={() => setCompleteOpen(false)} title="Задача выполнена?">
       <p className="break-words whitespace-pre-wrap">{e.item.title}</p>
       <p className="text-sm mt-1" style={{color:"var(--ink-3)"}}>{e.subjectName}</p>
